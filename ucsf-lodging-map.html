@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>UCSF Short-Term Lodging Guide Map</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  #map {
+    width: 100%;
+    height: 100vh;
+    min-height: 480px;
+  }
+  .legend {
+    background: #ffffff;
+    padding: 10px 14px;
+    border-radius: 8px;
+    box-shadow: 0 1px 5px rgba(0,0,0,0.4);
+    font-size: 13px;
+    line-height: 1.6;
+    max-height: 80vh;
+    overflow-y: auto;
+  }
+  .legend h4 {
+    margin: 0 0 6px 0;
+    font-size: 14px;
+    color: #052049;
+  }
+  .legend label {
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    margin-bottom: 3px;
+  }
+  .legend input {
+    margin-right: 6px;
+  }
+  .swatch {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    margin-right: 6px;
+    flex-shrink: 0;
+  }
+  .popup-title {
+    font-weight: 700;
+    font-size: 14px;
+    margin-bottom: 4px;
+    color: #052049;
+  }
+  .popup-district {
+    font-style: italic;
+    color: #555;
+    margin-bottom: 6px;
+    font-size: 12px;
+  }
+  .popup-notes {
+    font-size: 12.5px;
+    margin-bottom: 6px;
+  }
+  .popup-links a {
+    font-size: 12.5px;
+    color: #1a73e8;
+    text-decoration: none;
+    margin-right: 10px;
+  }
+  .popup-links a:hover {
+    text-decoration: underline;
+  }
+</style>
+</head>
+<body>
+
+<div id="map"></div>
+
+<script>
+  // ---- Data: UCSF Short-Term Lodging Guide locations ----
+  const categories = {
+    "Parnassus Heights": { color: "#c0392b", locations: [
+      { name: "Beck's Motor Lodge", lat: 37.7654813, lng: -122.4318471, district: "Castro",
+        notes: "58 rooms, free on-site parking, $10 hospital discount.",
+        website: "https://becksmotorlodge.com/", phone: "(415) 621-8212" },
+      { name: "The Harper House", lat: 37.7688772, lng: -122.4498194, district: "Haight Ashbury",
+        notes: "Monthly rentals, quiet furnished rooms, walking distance to Parnassus.",
+        website: "http://www.harperhouseb-b.com/", phone: "(415) 522-1560" },
+      { name: "Sunset Edwardian Bed and Breakfast", lat: 37.7604268, lng: -122.4760574, district: "Inner Sunset",
+        notes: "Small B&B near Golden Gate Park. Call for UCSF discount rate.",
+        website: "http://www.sunsetedwardian.com", phone: "415-345-9177" },
+      { name: "The Metro Hotel", lat: 37.7724734, lng: -122.4375787, district: "Nopa",
+        notes: "23-room Victorian boutique hotel, 10% hospital discount, no elevator/no parking.",
+        website: "https://www.metrohotelsf.com/", phone: "(415) 861-5364" },
+    ]},
+    "Mount Zion": { color: "#1a5fb4", locations: [
+      { name: "Castle Inn", lat: 37.7955685, lng: -122.4226443, district: "Nob Hill/Russian Hill",
+        notes: "25 rooms, free parking, use code UCSF when booking direct.",
+        website: "https://www.castleinnsf.com/", phone: "(415) 441-1155" },
+      { name: "Hotel Kabuki", lat: 37.7855773, lng: -122.4289389, district: "Japantown/Pacific Heights",
+        notes: "15% off Best Available Rate with UCSF code. Upscale, dog-friendly under 30 lbs.",
+        website: "http://www.hotelkabuki.com", phone: "(415) 922-3200" },
+      { name: "Laurel Inn", lat: 37.7875944, lng: -122.4466154, district: "Presidio Heights",
+        notes: "49 rooms, pet-friendly, 15% off — mention 'UCSF LODGING'.",
+        website: "http://thelaurelinn.com", phone: "(415) 567-8467" },
+      { name: "Home Away From Home", lat: 37.7844647, lng: -122.4632102, district: "Inner Richmond",
+        notes: "Furnished 1–2BR apartments from ~$2,600/mo. Near Clement Street.",
+        website: null, phone: "(415) 386-0623" },
+      { name: "Monte Cristo Inn", lat: 37.7861121, lng: -122.4464324, district: "Mount Zion",
+        notes: "B&B, all private baths, from $199. Mention UCSF for a complimentary upgrade.",
+        website: "https://www.bedandbreakfastsf.com/", phone: "(415) 931-1875" },
+      { name: "Queen Anne Hotel", lat: 37.7872013, lng: -122.4265958, district: "Pacific Heights/Japantown",
+        notes: "48 rooms, free UCSF shuttle to Mt. Zion, request UCSF RATE.",
+        website: "https://www.queenanne.com", phone: "(415) 441-2828" },
+      { name: "The Kimpton Hotel Enso", lat: 37.7867304, lng: -122.4302558, district: "Japantown",
+        notes: "131 rooms, seasonal rates $219–$299, must mention UCSF rate.",
+        website: "https://www.ensohotelsf.com/", phone: "(415) 921-4000" },
+      { name: "Stanford Court", lat: 37.7917912, lng: -122.4096137, district: "Downtown/Nob Hill",
+        notes: "10% UCSF discount, waived destination fee, breakfast for 1 included.",
+        website: "https://www.stanfordcourt.com/", phone: "(415) 989-3500" },
+      { name: "Nob Hill Hotel", lat: 37.7886426, lng: -122.4171604, district: "Nob Hill",
+        notes: "Historic 1906 boutique hotel. 20% off with promo code UCSFSTAY.",
+        website: "https://www.nobhillhotel.com", phone: "(415) 885-2987" },
+      { name: "Handlery Union Square Hotel", lat: 37.787137, lng: -122.4089511, district: "Downtown/Union Square",
+        notes: "~2 mi from Mt. Zion. UCSF rates from $169/night, mention 'UCSF Rate'.",
+        website: "https://www.handlery.com/san-francisco-hotel/specials/", phone: "(415) 781-7800" },
+      { name: "Hotel Abri", lat: 37.7853281, lng: -122.4084839, district: "Downtown/Union Square",
+        notes: "91 rooms, elevator accessible, pet-friendly. UCSF rates from $159/night + no urban fee.",
+        website: "https://www.hotelabrisf.com/packages/ucsf", phone: "(415) 392-8800" },
+    ]},
+    "Airport / Extended Stay": { color: "#f39c12", locations: [
+      { name: "Larkspur Landing - South San Francisco", lat: 37.6582454, lng: -122.3966634, district: "South San Francisco",
+        notes: "All-suite extended stay, full kitchens, pet-friendly ($75 fee).",
+        website: "https://www.larkspurhotels.com/south-san-francisco", phone: "(650) 827-1515" },
+      { name: "Sonesta San Francisco Airport-SFO", lat: 37.6413863, lng: -122.4192479, district: "San Bruno",
+        notes: "Full apartment-style suites, free parking, courtesy airport/BART shuttle.",
+        website: "https://www.sonesta.com", phone: "(650) 588-0770" },
+    ]},
+    "Fisherman's Wharf": { color: "#8e44ad", locations: [
+      { name: "Hotel Caza", lat: 37.8063172, lng: -122.4183409, district: "Fisherman's Wharf",
+        notes: "Family-friendly, 15% off UCSF code + waived destination fee. Pet friendly.",
+        website: "https://www.hotelcaza.com/", phone: "650-502-4200" },
+    ]},
+    "Coastal — Pacifica": { color: "#16a085", locations: [
+      { name: "Inn at Rockaway", lat: 37.6092581, lng: -122.4962333, district: "Rockaway Beach, Pacifica",
+        notes: "44 rooms, some ocean views, pet-friendly. 12% off with promo UCSF24.",
+        website: "https://www.innatrockaway.com/", phone: "(650) 355-6300" },
+    ]},
+  };
+
+  // ---- Map init ----
+  const map = L.map('map').setView([37.76, -122.44], 12);
+
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+  }).addTo(map);
+
+  function makeIcon(color) {
+    return L.divIcon({
+      className: '',
+      html: `<div style="
+        background:${color};
+        width:16px;height:16px;
+        border-radius:50% 50% 50% 0;
+        transform:rotate(-45deg);
+        border:2px solid #fff;
+        box-shadow:0 1px 3px rgba(0,0,0,0.5);
+      "></div>`,
+      iconSize: [16, 16],
+      iconAnchor: [8, 16],
+      popupAnchor: [0, -14]
+    });
+  }
+
+  const layerGroups = {};
+  const allBounds = [];
+
+  Object.entries(categories).forEach(([catName, catData]) => {
+    const group = L.layerGroup();
+    catData.locations.forEach(loc => {
+      const marker = L.marker([loc.lat, loc.lng], { icon: makeIcon(catData.color) });
+      let linksHtml = '';
+      if (loc.website) linksHtml += `<a href="${loc.website}" target="_blank" rel="noopener">Website</a>`;
+      if (loc.phone) linksHtml += `<a href="tel:${loc.phone.replace(/[^0-9+]/g, '')}">${loc.phone}</a>`;
+      marker.bindPopup(`
+        <div class="popup-title">${loc.name}</div>
+        <div class="popup-district">${loc.district} · ${catName}</div>
+        <div class="popup-notes">${loc.notes}</div>
+        <div class="popup-links">${linksHtml}</div>
+      `);
+      marker.addTo(group);
+      allBounds.push([loc.lat, loc.lng]);
+    });
+    group.addTo(map);
+    layerGroups[catName] = { group, color: catData.color };
+  });
+
+  if (allBounds.length) {
+    map.fitBounds(allBounds, { padding: [30, 30] });
+  }
+
+  // ---- Legend / layer toggle control ----
+  const legend = L.control({ position: 'topright' });
+  legend.onAdd = function () {
+    const div = L.DomUtil.create('div', 'legend');
+    let html = '<h4>UCSF Short-Term Lodging</h4>';
+    Object.entries(layerGroups).forEach(([name, { color }]) => {
+      const id = 'chk-' + name.replace(/[^a-zA-Z0-9]/g, '');
+      html += `<label>
+        <input type="checkbox" id="${id}" checked>
+        <span class="swatch" style="background:${color}"></span>${name}
+      </label>`;
+    });
+    div.innerHTML = html;
+    L.DomEvent.disableClickPropagation(div);
+    return div;
+  };
+  legend.addTo(map);
+
+  // Wire up checkboxes after legend is in the DOM
+  Object.entries(layerGroups).forEach(([name, { group }]) => {
+    const id = 'chk-' + name.replace(/[^a-zA-Z0-9]/g, '');
+    document.getElementById(id).addEventListener('change', function (e) {
+      if (e.target.checked) {
+        map.addLayer(group);
+      } else {
+        map.removeLayer(group);
+      }
+    });
+  });
+</script>
+
+</body>
+</html>
