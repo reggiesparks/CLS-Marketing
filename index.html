@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CLS 10 Days of Giving</title>
+<style>
+/*
+  VOICE: UCSF Campus Life Services, friendly and clean, matching the mockup.
+  IDEA: an advent calendar of flip cards, one per giving day.
+  PICTURE: the card grid itself.
+  COLOUR and TYPE: UCSF navy #052049, lavender for open days, light gray for locked days, deep purple backs; Helvetica Neue bold.
+  LAYOUT: two columns, one column under 600px.
+*/
+:root{
+  --navy:#052049;
+  --open-bg:#E0E3FB;  --open-border:#8F95C9;
+  --lock-bg:#F1F2F6;  --lock-border:#A7AAB3;
+  --btn-blue:#3D4BDB;
+  --lock-btn:#6B6E76; --lock-btn-border:#4A4D55;
+  --back-bg:#2E2A72;  --back-link:#9DB9FF;
+  --font:"Helvetica Neue",Helvetica,Arial,sans-serif;
+}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:transparent}
+body{font:16px/1.5 var(--font);color:var(--navy)}
+
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(20px,4vw,36px);
+  max-width:760px;margin:0 auto;padding:4px 4px 8px;list-style:none}
+@media(max-width:600px){.grid{grid-template-columns:minmax(0,1fr)}}
+
+.card{perspective:1600px}
+.inner{display:grid;min-height:300px;height:100%;transition:transform .7s cubic-bezier(.3,.7,.2,1);transform-style:preserve-3d}
+.card.flipped .inner{transform:rotateY(180deg)}
+.face{grid-area:1/1;border-radius:8px;backface-visibility:hidden;-webkit-backface-visibility:hidden;
+  display:flex;flex-direction:column}
+
+/* Front */
+.front{align-items:center;justify-content:center;text-align:center;padding:36px 24px 30px;
+  background:var(--lock-bg);border:1px solid var(--lock-border)}
+.card.open .front{background:var(--open-bg);border-color:var(--open-border)}
+.mon{font-weight:700;font-size:30px;line-height:1;letter-spacing:.01em}
+.day{font-weight:700;font-size:clamp(96px,15vw,136px);line-height:1;margin:6px 0 18px;letter-spacing:-.03em}
+.turn{font:700 17px/1 var(--font);min-height:44px;min-width:190px;padding:12px 28px;border-radius:999px;
+  background:#fff;color:var(--btn-blue);border:1.5px solid var(--btn-blue);cursor:pointer;
+  transition:background .15s,color .15s}
+.turn:hover:not(:disabled){background:var(--btn-blue);color:#fff}
+.turn:focus-visible,.back a:focus-visible,.unturn:focus-visible{outline:3px solid #178CCB;outline-offset:3px}
+.turn:disabled{background:transparent;color:var(--lock-btn);border-color:var(--lock-btn-border);cursor:not-allowed}
+
+/* Back */
+.back{transform:rotateY(180deg);background:var(--back-bg);color:#fff;padding:36px 32px 28px;border:1px solid var(--back-bg)}
+.back h2{font-size:clamp(24px,3.4vw,30px);line-height:1.1;margin:0 0 16px;font-weight:700;outline:none}
+.back p{margin:0 0 24px;font-size:15px;line-height:1.55;white-space:pre-line}
+.foot{margin-top:auto;display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center;justify-content:space-between}
+.back a{color:var(--back-link);font-weight:700;font-size:15px;text-decoration:none}
+.back a:hover{text-decoration:underline}
+.unturn{font:500 13px/1 var(--font);color:#C9C6F0;background:none;border:0;padding:8px 0;cursor:pointer;text-decoration:underline}
+
+@media(prefers-reduced-motion:reduce){
+  .inner{transition:none}
+}
+
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.msg{max-width:760px;margin:0 auto;padding:16px;border:1px solid var(--lock-border);border-radius:8px;background:var(--lock-bg)}
+
+/* Test toolbar (only shown with ?test=1) */
+.testbar{max-width:760px;margin:0 auto 24px;padding:14px 16px;border:2px dashed #F48024;border-radius:8px;
+  background:#FFF6EE;font-size:14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.testbar strong{margin-right:4px}
+.testbar input,.testbar button{font:14px var(--font);min-height:36px;padding:6px 10px;border:1px solid #999;border-radius:6px;background:#fff;color:var(--navy);cursor:pointer}
+.testbar .note{flex-basis:100%;color:#5a4a3a}
+</style>
+</head>
+<body>
+<div id="testbar"></div>
+<ul class="grid" id="grid" aria-label="CLS 10 Days of Giving calendar"></ul>
+<div id="live" class="sr" aria-live="polite"></div>
+
+<script>
+{
+/* =====================================================================
+   SETTINGS — the only part of this file you should need to change.
+   Card text lives in cards.csv (or in a Google Sheet, see README).
+   ===================================================================== */
+const CONFIG = {
+  // Leave blank to read cards.csv from this folder.
+  // To use a Google Sheet instead, paste its "Publish to web → CSV" link here.
+  SHEET_CSV_URL: "",
+
+  // All dates are judged in Pacific time, no matter where the viewer is.
+  TIME_ZONE: "America/Los_Angeles",
+
+  // Set to false after testing to switch off ?test=1 and ?date=… on the live site.
+  ALLOW_TEST_MODE: true,
+
+  // Remember which cards a visitor has already turned over (on their own browser).
+  REMEMBER_FLIPS: true,
+
+  // Shown on the back of an open card whose overview is still blank in the sheet.
+  BLANK_TEXT: "Details coming soon. Check back later today!",
+
+  // "_top" opens links in the full Drupal page (not inside the embed). Use "_blank" for a new tab.
+  LINK_TARGET: "_top"
+};
+/* ===================================================================== */
+
+const grid = document.getElementById('grid');
+const live = document.getElementById('live');
+const params = new URLSearchParams(location.search);
+const testMode = CONFIG.ALLOW_TEST_MODE && (params.has('test') || params.has('date') || location.hash === '#test');
+let simDate = testMode && /^\d{4}-\d{2}-\d{2}$/.test(params.get('date') || '') ? params.get('date') : null;
+let cards = [];
+
+const todayPT = () => new Intl.DateTimeFormat('en-CA', {timeZone: CONFIG.TIME_ZONE, year:'numeric', month:'2-digit', day:'2-digit'}).format(new Date());
+const today = () => simDate || todayPT();
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const safeUrl = u => { try { const x = new URL(u, location.href); return /^https?:$/.test(x.protocol) ? x.href : ''; } catch { return ''; } };
+
+const store = {
+  get(k){ try { return CONFIG.REMEMBER_FLIPS && localStorage.getItem(k) === '1'; } catch { return false; } },
+  set(k,v){ try { if (CONFIG.REMEMBER_FLIPS) v ? localStorage.setItem(k,'1') : localStorage.removeItem(k); } catch {} },
+  clear(){ try { Object.keys(localStorage).filter(k => k.startsWith('cls-gift-')).forEach(k => localStorage.removeItem(k)); } catch {} }
+};
+
+// Accepts 2026-12-07, 12/7/2026 or 12/7/26 (Google Sheets / Excel style)
+function normDate(s){
+  s = String(s || '').trim();
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (m) return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
+  m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+  if (m) return `${m[3].length === 2 ? '20' + m[3] : m[3]}-${m[1].padStart(2,'0')}-${m[2].padStart(2,'0')}`;
+  return '';
+}
+
+function parseCSV(text){
+  const rows = []; let row = [], f = '', q = false;
+  text = text.replace(/^﻿/, '');
+  for (let i = 0; i < text.length; i++){
+    const c = text[i];
+    if (q){
+      if (c === '"' && text[i+1] === '"'){ f += '"'; i++; }
+      else if (c === '"') q = false;
+      else f += c;
+    } else if (c === '"') q = true;
+    else if (c === ',') { row.push(f); f = ''; }
+    else if (c === '\n' || c === '\r'){
+      if (c === '\r' && text[i+1] === '\n') i++;
+      row.push(f); rows.push(row); row = []; f = '';
+    } else f += c;
+  }
+  if (f !== '' || row.length) { row.push(f); rows.push(row); }
+  const head = (rows.shift() || []).map(h => h.trim().toLowerCase().replace(/\s+/g,'_'));
+  return rows.filter(r => r.some(v => v.trim())).map(r => Object.fromEntries(head.map((h,i) => [h, (r[i] || '').trim()])));
+}
+
+function render(){
+  const t = today();
+  grid.innerHTML = cards.map((c, i) => {
+    const open = c.date <= t;
+    const d = new Date(c.date + 'T12:00:00');
+    const mon = d.toLocaleString('en-US', {month:'short'}).toUpperCase();
+    const long = d.toLocaleString('en-US', {weekday:'long', month:'long', day:'numeric'});
+    const flipped = open && store.get('cls-gift-' + c.date);
+    const url = safeUrl(c.link_url);
+    const rel = CONFIG.LINK_TARGET === '_blank' ? ' rel="noopener"' : '';
+    return `<li class="card${open ? ' open' : ''}${flipped ? ' flipped' : ''}" data-i="${i}">
+      <div class="inner">
+        <div class="face front" ${flipped ? 'aria-hidden="true" inert' : ''}>
+          <div class="mon" aria-hidden="true">${esc(mon)}</div>
+          <div class="day" aria-hidden="true">${d.getDate()}</div>
+          <span class="sr">${esc(long)}</span>
+          <button class="turn" type="button" ${open ? '' : 'disabled'}
+            aria-label="${open ? 'Turn card over for ' + esc(long) : esc(long) + ' card unlocks that day'}"
+            title="${open ? '' : 'Available ' + esc(long)}">Turn card over</button>
+        </div>
+        ${open ? `<div class="face back" ${flipped ? '' : 'aria-hidden="true" inert'}>
+          <h2 tabindex="-1">${esc(c.department || 'Campus Life Services')}</h2>
+          <p>${esc(c.overview || CONFIG.BLANK_TEXT)}</p>
+          <div class="foot">
+            ${url ? `<a href="${esc(url)}" target="${esc(CONFIG.LINK_TARGET)}"${rel}>${esc(c.link_text || 'Learn more')}</a>` : '<span></span>'}
+            <button class="unturn" type="button">Turn back</button>
+          </div>
+        </div>` : ''}
+      </div>
+    </li>`;
+  }).join('');
+  sendHeight();
+}
+
+function flip(li, on){
+  const c = cards[+li.dataset.i];
+  if (!c || c.date > today()) return;          // never flip a future card
+  li.classList.toggle('flipped', on);
+  const front = li.querySelector('.front'), back = li.querySelector('.back');
+  front.toggleAttribute('inert', on); front.setAttribute('aria-hidden', on);
+  back.toggleAttribute('inert', !on); back.setAttribute('aria-hidden', !on);
+  store.set('cls-gift-' + c.date, on);
+  (on ? back.querySelector('h2') : front.querySelector('.turn')).focus({preventScroll:true});
+  live.textContent = on ? `${c.department || 'Card'} offer revealed` : '';
+  sendHeight();
+}
+
+grid.addEventListener('click', e => {
+  const li = e.target.closest('.card'); if (!li) return;
+  if (e.target.closest('.turn')) flip(li, true);
+  else if (e.target.closest('.unturn')) flip(li, false);
+});
+
+// Tell the Drupal page how tall the embed is, so it never shows a scrollbar
+function sendHeight(){
+  if (window.parent === window) return;
+  requestAnimationFrame(() => parent.postMessage({type:'cls-giving-height', height: document.documentElement.scrollHeight}, '*'));
+}
+new ResizeObserver(sendHeight).observe(document.body);
+
+function renderTestBar(){
+  if (!testMode) return;
+  const bar = document.getElementById('testbar');
+  const days = cards.map(c => c.date);
+  const prev = days.length ? new Date(new Date(days[0] + 'T12:00:00') - 864e5).toISOString().slice(0,10) : '';
+  bar.innerHTML = `<div class="testbar" role="region" aria-label="Test controls">
+    <strong>Test mode</strong>
+    <label>Pretend today is <input type="date" id="simdate" value="${esc(today())}"></label>
+    <button type="button" data-d="${esc(prev)}">Day before launch</button>
+    <button type="button" data-d="${esc(days[2] || '')}">3rd day</button>
+    <button type="button" data-d="${esc(days[days.length-1] || '')}">Last day</button>
+    <button type="button" data-d="">Real today (${esc(todayPT())})</button>
+    <button type="button" id="reset">Unflip all</button>
+    <span class="note">This bar only appears when the address ends in ?test=1. Normal visitors don't see it, and their cards follow the real Pacific date.</span>
+  </div>`;
+  const go = d => { simDate = d || null; document.getElementById('simdate').value = today(); render(); };
+  bar.querySelector('#simdate').addEventListener('change', e => go(e.target.value));
+  bar.querySelectorAll('[data-d]').forEach(b => b.addEventListener('click', () => go(b.dataset.d)));
+  bar.querySelector('#reset').addEventListener('click', () => { store.clear(); render(); });
+}
+
+async function load(){
+  const src = CONFIG.SHEET_CSV_URL || 'cards.csv';
+  try {
+    const res = await fetch(src + (src.includes('?') ? '&' : '?') + 'v=' + Date.now(), {cache:'no-store'});
+    if (!res.ok) throw new Error(res.status);
+    cards = parseCSV(await res.text())
+      .map(r => ({...r, date: normDate(r.date)}))
+      .filter(r => r.date)
+      .sort((a,b) => a.date.localeCompare(b.date));
+    if (!cards.length) throw new Error('no rows');
+    renderTestBar();
+    render();
+  } catch (err) {
+    grid.outerHTML = '<p class="msg">The Days of Giving calendar couldn’t load right now. Please refresh the page.</p>';
+    console.error('Could not load card data from', src, err);
+    sendHeight();
+  }
+}
+load();
+}
+</script>
+</body>
+</html>
