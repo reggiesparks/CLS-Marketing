@@ -44,9 +44,10 @@ body{font:16px/1.5 var(--font);color:var(--navy)}
 .turn{font:700 17px/1 var(--font);min-height:44px;min-width:190px;padding:12px 28px;border-radius:999px;
   background:#fff;color:var(--btn-blue);border:1.5px solid var(--btn-blue);cursor:pointer;
   transition:background .15s,color .15s}
-.turn:hover:not(:disabled){background:var(--btn-blue);color:#fff}
-.turn:focus-visible,.back a:focus-visible,.unturn:focus-visible{outline:3px solid #178CCB;outline-offset:3px}
-.turn:disabled{background:transparent;color:var(--lock-btn);border-color:var(--lock-btn-border);cursor:not-allowed}
+.turn:hover:not([aria-disabled=true]){background:var(--btn-blue);color:#fff}
+.turn:focus-visible{outline:3px solid var(--navy);outline-offset:3px}
+.back a:focus-visible,.unturn:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.turn[aria-disabled=true]{background:transparent;color:var(--lock-btn);border-color:var(--lock-btn-border);cursor:not-allowed}
 
 /* Back */
 .back{transform:rotateY(180deg);background:var(--back-bg);color:#fff;padding:36px 32px 28px;border:1px solid var(--back-bg)}
@@ -86,7 +87,7 @@ body{font:16px/1.5 var(--font);color:var(--navy)}
 const CONFIG = {
   // Leave blank to read cards.csv from this folder.
   // To use a Google Sheet instead, paste its "Publish to web → CSV" link here.
-  SHEET_CSV_URL: "https://docs.google.com/spreadsheets/d/e/2PACX-1vSKCPg5Br_VrlZVBY-2iO7msKsvOJ8rw2HtVK6VZEo27jyQ7gkiGSF3rNN3QH3HOazBDxb2H7_47wRq/pub?gid=1699757893&single=true&output=csv",
+  SHEET_CSV_URL: "",
 
   // All dates are judged in Pacific time, no matter where the viewer is.
   TIME_ZONE: "America/Los_Angeles",
@@ -171,9 +172,8 @@ function render(){
           <div class="mon" aria-hidden="true">${esc(mon)}</div>
           <div class="day" aria-hidden="true">${d.getDate()}</div>
           <span class="sr">${esc(long)}</span>
-          <button class="turn" type="button" ${open ? '' : 'disabled'}
-            aria-label="${open ? 'Turn card over for ' + esc(long) : esc(long) + ' card unlocks that day'}"
-            title="${open ? '' : 'Available ' + esc(long)}">Turn card over</button>
+          <button class="turn" type="button" ${open ? '' : 'aria-disabled="true"'}
+            aria-label="${open ? 'Turn card over for ' + esc(long) : 'Turn card over, available ' + esc(long)}">Turn card over</button>
         </div>
         ${open ? `<div class="face back" ${flipped ? '' : 'aria-hidden="true" inert'}>
           <h2 tabindex="-1">${esc(c.department || 'Campus Life Services')}</h2>
@@ -204,7 +204,10 @@ function flip(li, on){
 
 grid.addEventListener('click', e => {
   const li = e.target.closest('.card'); if (!li) return;
-  if (e.target.closest('.turn')) flip(li, true);
+  if (e.target.closest('.turn')) {
+    if (li.classList.contains('open')) flip(li, true);
+    else live.textContent = 'This card unlocks ' + li.querySelector('.sr').textContent + '.';
+  }
   else if (e.target.closest('.unturn')) flip(li, false);
 });
 
